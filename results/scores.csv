@@ -1,0 +1,9 @@
+model,protocol,mae,rmse
+Random forest,rows,0.04612701,0.06403791
+Random forest,compounds,0.09273711,0.12553041
+Boosted trees,rows,0.03786161,0.05072289
+Boosted trees,compounds,0.09157283,0.11772199
+Support vector,rows,0.02642039,0.03772141
+Support vector,compounds,0.09597918,0.13014827
+Neural net,rows,0.04489152,0.06020785
+Neural net,compounds,0.11212425,0.15612715
