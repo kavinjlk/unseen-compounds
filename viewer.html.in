@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adsorption · Validation explorer</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f7f4;color:#142e3c;font:16px/1.5 system-ui,sans-serif;margin:0}
+main{max-width:1050px;margin:auto;padding:34px 24px}
+header, .top, .legend, .metrics, .pick {display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header,.top{justify-content:space-between}header{border-bottom:1px solid #bccccc;padding-bottom:13px;font:650 12px monospace;letter-spacing:1px}
+header span:last-child{color:#496574}h1{font:500 clamp(32px,4.5vw,52px)/1.1 Georgia,serif;letter-spacing:-1.5px;margin:28px 0 8px}
+p{margin:0 0 20px;color:#45606c}h2{font-size:18px;margin:0}section{background:white;border:1px solid #d8e1e0;border-radius:12px;padding:23px;margin:16px 0}
+select,button{color:inherit;background:white;border:1px solid #b5c7cb;font:inherit;padding:7px 12px;border-radius:6px;cursor:pointer}
+select{margin-left:6px}button:hover,select:hover{background:#eef6f4}button:focus-visible,select:focus-visible{outline:3px solid #136580}
+label{font-size:14px;font-weight:550}.metrics{gap:0;margin:21px 0;align-items:stretch}.metric{flex:1;padding:0 25px;border-left:1px solid #dbe4e4}
+.metric:first-child{padding-left:0;border:0}.metric small{display:block;color:#45606c}.metric strong{font-size:29px;font-weight:600;font-variant-numeric:tabular-nums}
+.green{color:#087869}.red{color:#b64322}.legend{font-size:13px;gap:16px;margin:10px 0 0}.legend span:before{content:"";display:inline-block;vertical-align:middle;border-top:3px solid;margin-right:6px;width:21px}
+.legend .red:before{border-top-style:dashed}.legend span:first-child:before{border:3px solid;border-radius:8px;width:2px}
+svg{display:block;width:100%;height:auto}svg text{font:13px system-ui;fill:#4a626b}
+#caption{font-size:14px;border-top:1px solid #dbe4e4;margin:6px 0 0;padding-top:14px}
+table{border-collapse:collapse;width:100%;margin:12px 0 6px;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #e2e6e6;text-align:right;padding:10px 6px}td:first-child,th:first-child{text-align:left}
+th{font-size:13px;color:#45606c}td button{border:0;padding:1px 3px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+tr.active{background:#eff6f4}footer{font-size:13px;color:#48606b}#find{font-size:13px}summary{cursor:pointer;font-weight:600}details{margin-top:15px}details p{margin:8px 0}
+@media(max-width:590px){main{padding:16px 10px}section{padding:14px}header{font-size:10px;gap:5px}.metric{padding:0 8px}.metric strong{font-size:22px}.metric small,th{font-size:11px}td,th{padding:7px 3px}td,td button{font-size:12px}.legend{font-size:11px;gap:8px}.pick{gap:8px}.top{gap:11px}label{font-size:12px}select{padding:6px 3px}h1{font-size:34px}.legend span:before{width:14px}}
+</style>
+<main>
+<header><span>ADSORPTION / VALIDATION EXPLORER</span><span id="seed"></span></header>
+<h1>Can the model handle a new compound?</h1>
+<p>Compare two ways of splitting the same 300 synthetic observations. Lower mean absolute error (MAE) is better.</p>
+<section>
+<div class="top"><div class="pick"><label>Model<select id="model"></select></label><label>Compound<select id="id"></select></label></div><button id="find">Show largest increase</button></div>
+<div class="metrics" aria-live="polite">
+<div class="metric"><small>Random row MAE</small><strong id="r" class="green"></strong></div>
+<div class="metric"><small>Unseen MAE</small><strong id="u" class="red"></strong></div>
+<div class="metric"><small>Unseen / random</small><strong id="ratio"></strong></div>
+</div>
+<div class="legend"><span>Observed</span><span class="green">Random rows</span><span class="red">Unseen compound</span></div>
+<svg id="graph" role="img" aria-label="Measured and predicted synthetic uptake across log concentration"></svg>
+<p id="caption"></p>
+</section>
+<section><h2>Across all 12 compounds</h2>
+<table><thead><tr><th>Model</th><th>Random MAE</th><th>Unseen MAE</th><th>Ratio</th></tr></thead><tbody id="scores"></tbody></table>
+<details><summary>How to interpret this comparison</summary>
+<p>Both tests use 275 training rows and 25 test rows per fold. A random split exposes the model to other concentrations for the same compound. A compound split hides its entire curve. Each point is predicted out of fold.</p>
+<p>The simulator uses a saturation curve, two abstract descriptors and a hidden capacity offset. Concentration is shown on a natural log scale. Uptake and concentration are dimensionless. The lines connect predictions at sampled concentrations.</p>
+<p>Each model selects between two settings within each training fold. Both protocols use three inner folds grouped by compound. The ratios are descriptive for one simulation.</p></details>
+</section>
+<footer>Synthetic benchmark · No measured adsorption data · This report runs offline.</footer>
+</main>
+<script>
+const data=__BENCHMARK_DATA__;
+const el=id=>document.getElementById(id),sel=el('model'),comp=el('id');
+const names=Object.keys(data.models).sort((a,b)=>data.models[a].compounds.mae-data.models[b].compounds.mae);
+const ids=Array.from(new Set(data.id));
+el('seed').textContent='SYNTHETIC  /  SEED '+data.seed;
+const fmt=x=>x.toFixed(4), factor=(a,b)=>(b/a).toFixed(2)+'×';
+for(const n of names){
+ sel.add(new Option(n,n));const a=data.models[n].rows.mae,b=data.models[n].compounds.mae;
+ const row=el('scores').insertRow(),btn=document.createElement('button');
+ btn.textContent=n;btn.onclick=()=>{sel.value=n;render();sel.focus()};row.insertCell().append(btn);
+ for(const value of [fmt(a),fmt(b),factor(a,b)])row.insertCell().textContent=value;
+}
+for(const n of ids)comp.add(new Option('C'+String(n+1).padStart(2,'0'),n));
+function stats(k){
+ const m=data.models[sel.value],ii=data.id.flatMap((g,i)=>g===k?[i]:[]);
+ const err=v=>ii.reduce((a,i)=>a+Math.abs(data.y[i]-v[i]),0)/ii.length;
+ return {ii,a:err(m.rows.predictions),b:err(m.compounds.predictions)};
+}
+function largest(){
+ const gaps=ids.map(i=>{const s=stats(i);return s.b-s.a});
+ comp.selectedIndex=gaps.indexOf(Math.max(...gaps));render();
+}
+function render(){
+ const {ii,a,b}=stats(+comp.value),m=data.models[sel.value];
+ el('r').textContent=fmt(a);el('u').textContent=fmt(b);el('ratio').textContent=factor(a,b);
+ el('caption').textContent=comp.selectedOptions[0].text+' · '+sel.value+' · Holding out the entire compound '+(b>a?'raised':'lowered')+' MAE by '+fmt(Math.abs(b-a))+' across '+ii.length+' concentrations.';
+ Array.from(el('scores').rows).forEach((row,i)=>row.classList.toggle('active',sel.selectedIndex===i));
+ const svg=el('graph'),w=Math.max(308,Math.round(svg.clientWidth)),h=w<550?252:300;
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ const rows=m.rows.predictions,held=m.compounds.predictions;
+ const vals=ii.flatMap(i=>[rows[i],held[i],data.y[i]]);
+ const top=Math.ceil(Math.max(...vals)*5)/5,base=Math.min(0,Math.floor(Math.min(...vals)*5)/5);
+ const X=i=>48+(data.x[i]+3)*(w-68)/6,Y=v=>h-51-(v-base)*(h-90)/(top-base);
+ let markup='<text x="48" y="21">Uptake</text>';
+ for(let j=0;j<=4;j++){
+  const v=base+(top-base)*j/4,y=Y(v);
+  markup+='<path stroke="#e2e8e8" d="M48 '+y+'H'+(w-20)+'"/><text x="40" y="'+(y+4)+'" text-anchor="end">'+v.toFixed(2)+'</text>';
+ }
+ for(const i of ii.filter(i=>Number.isInteger(data.x[i])))markup+='<text x="'+X(i)+'" y="'+(h-30)+'" text-anchor="middle">'+data.x[i]+'</text>';
+ markup+='<text x="'+(w/2+14)+'" y="'+(h-6)+'" text-anchor="middle">ln(concentration)</text>';
+ function line(v,color,dash){return '<polyline fill="none" stroke="'+color+'" stroke-width="2.6" stroke-dasharray="'+dash+'" points="'+ii.map(i=>X(i)+','+Y(v[i])).join(' ')+'"/>'}
+ markup+=line(rows,'#087869','none')+line(held,'#b64322','7 4');
+ for(const i of ii)markup+='<circle fill="#142e3c" stroke="white" stroke-width="1" cx="'+X(i)+'" cy="'+Y(data.y[i])+'" r="3.6"><title>Observed '+fmt(data.y[i])+' / Random '+fmt(rows[i])+' / Unseen '+fmt(held[i])+'</title></circle>';
+ svg.innerHTML=markup;
+}
+sel.onchange=comp.onchange=render;el('find').onclick=largest;window.onresize=render;largest();
+</script>
+</html>
